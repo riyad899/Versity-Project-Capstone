@@ -345,6 +345,15 @@ export default function LiveFleetTracker({
     }
   }, [selectedBusId, focusedBus, loading])
 
+  // Sync driver-selected optimized route onto Manager/Passenger map & ETA
+  useEffect(() => {
+    if (focusedBus?.optimizedRoute) {
+      setSelectedAlternative(focusedBus.optimizedRoute)
+    } else if (focusedBus && !focusedBus.optimizedRoute) {
+      setSelectedAlternative(null)
+    }
+  }, [focusedBus?.id, focusedBus?.optimizedRoute])
+
   const liveTripsCount = sourceBuses.filter((b) => b.tripStatus === 'on_trip').length
   const movingCount = sourceBuses.filter(
     (b) => b.tripStatus === 'on_trip' && (b.isMoving || (b.currentLocation?.speed || 0) > 1)
@@ -682,6 +691,19 @@ export default function LiveFleetTracker({
                             {isOnTrip ? `${dir} • ${formatRelativeTime(item.currentLocation?.updatedAt)}` : 'Idle'}
                           </span>
                         </div>
+                        {item.optimizedRoute && (
+                          <div className="mt-1.5 flex items-center justify-between gap-1.5 rounded-lg bg-cyan-50 border border-cyan-200 px-2 py-1 text-[10px]">
+                            <span className="font-bold text-cyan-800 truncate">
+                              ⚡ {item.optimizedRoute.name}
+                            </span>
+                            <span className="font-black text-emerald-700 shrink-0">
+                              {item.optimizedRoute.estimatedMinutes} min
+                              {item.optimizedRoute.timeSavedMinutes > 0
+                                ? ` (-${item.optimizedRoute.timeSavedMinutes}m)`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
                       </button>
                     )
                   })

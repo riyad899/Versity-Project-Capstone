@@ -333,6 +333,7 @@ const getLiveBusMapFeed = async () => {
       },
       route: trip.route || null,
       driverName: trip.driver?.name || 'Assigned Driver',
+      optimizedRoute: trip.optimizedRoute || null,
     });
   }
 
@@ -390,6 +391,7 @@ const getLiveBusMapFeed = async () => {
       },
       route: bus.assignedRoute || null,
       driverName: bus.assignedDriver?.name || null,
+      optimizedRoute: null,
     });
   }
 
@@ -428,10 +430,31 @@ const getTripHistory = async (query = {}, driverId = null) => {
   return trips;
 };
 
+const setOptimizedRoute = async (driverId, tripId, optimizedRoute = null, userRole = 'driver') => {
+  const query = { _id: tripId, status: 'in_progress' };
+  if (userRole !== 'admin' && userRole !== 'transportation-manager') {
+    query.driver = driverId;
+  }
+
+  const trip = await Trip.findOne(query);
+  if (!trip) {
+    throw new AppError(404, 'Active trip not found or already completed!');
+  }
+
+  trip.optimizedRoute = optimizedRoute;
+  await trip.save();
+
+  return {
+    tripId: trip._id,
+    optimizedRoute: trip.optimizedRoute,
+  };
+};
+
 export const TripService = {
   startTrip,
   stopTrip,
   updateTripLocation,
+  setOptimizedRoute,
   getActiveTripForDriver,
   getAllLiveTrips,
   getLiveBusMapFeed,

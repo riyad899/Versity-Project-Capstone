@@ -14,12 +14,8 @@ router.post(
   RouteController.createRoute
 );
 
-// Get all routes (Accessible by all authenticated users: passengers, drivers, managers, admins)
-router.get(
-  '/',
-  checkAuth('user', 'driver', 'transportation-manager', 'admin'),
-  RouteController.getAllRoutes
-);
+// Get all routes (Publicly readable for homepage /routes directory & authenticated portals)
+router.get('/', RouteController.getAllRoutes);
 
 // Get single route by ID
 router.get(

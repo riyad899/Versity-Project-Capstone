@@ -11,6 +11,8 @@ import {
   Navigation,
   Eye,
   EyeOff,
+  Zap,
+  RotateCcw,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/Components/ui/card'
 import { Badge } from '@/Components/ui/badge'
@@ -27,22 +29,34 @@ export default function TrafficAndAlternativesPanel({
   const [loading, setLoading] = useState(false)
   const [reporting, setReporting] = useState(false)
 
+  const syncTrafficResponse = useCallback(
+    (data) => {
+      setTrafficData(data)
+      if (onTrafficDataLoaded) {
+        onTrafficDataLoaded(data)
+      }
+      // Keep initial view focused on current path + Moderate/Heavy traffic zones.
+      // Clear active optimization only if traffic becomes clear.
+      if (onSelectAlternative && data?.traffic?.level === 'clear') {
+        onSelectAlternative(null)
+      }
+    },
+    [onTrafficDataLoaded, onSelectAlternative]
+  )
+
   const fetchTraffic = useCallback(async () => {
     if (!routeId) return
     setLoading(true)
     try {
       const res = await apiClient.get(`/api/v1/traffic/route/${routeId}`)
       const data = res.data?.data || null
-      setTrafficData(data)
-      if (onTrafficDataLoaded) {
-        onTrafficDataLoaded(data)
-      }
+      syncTrafficResponse(data)
     } catch (err) {
       console.error('Failed to fetch traffic info:', err)
     } finally {
       setLoading(false)
     }
-  }, [routeId, onTrafficDataLoaded])
+  }, [routeId, syncTrafficResponse])
 
   useEffect(() => {
     fetchTraffic()
@@ -57,11 +71,14 @@ export default function TrafficAndAlternativesPanel({
         note: `Live condition reported as ${level}`,
       })
       const data = res.data?.data || null
-      setTrafficData(data)
-      if (onTrafficDataLoaded) {
-        onTrafficDataLoaded(data)
+      syncTrafficResponse(data)
+      if (data?.shouldSuggestAlternative && data?.alternativeRoutes?.length > 0) {
+        toast.success(
+          `Traffic: ${level.toUpperCase()} — Optimized alternative route displayed on map!`
+        )
+      } else {
+        toast.success(`Traffic condition reported: ${level.toUpperCase()}`)
       }
-      toast.success(`Traffic condition reported: ${level.toUpperCase()}`)
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to report traffic')
     } finally {
@@ -180,6 +197,69 @@ export default function TrafficAndAlternativesPanel({
                 </span>
               </div>
             </div>
+
+            {/* Optimize Route Action to Reduce Delay */}
+            {alternatives.length > 0 && (trafficData.estimatedDelayMin > 0 || trafficData.shouldSuggestAlternative) && (
+              <div className="rounded-xl border border-cyan-200 bg-cyan-50/70 p-3 space-y-2">
+                {selectedAlternative ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-cyan-900 flex items-center gap-1.5">
+                        <Zap className="h-3.5 w-3.5 text-cyan-600" />
+                        Optimized Route Active
+                      </span>
+                      <Badge variant="softGreen" className="text-[10px]">
+                        Saved ~{selectedAlternative.timeSavedMinutes || 0} min
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] bg-white/80 rounded-lg px-2.5 py-1.5 border border-cyan-100">
+                      <span className="text-slate-500 line-through">
+                        {trafficData.estimatedDurationMin} min (+{trafficData.estimatedDelayMin}m delay)
+                      </span>
+                      <span className="font-bold text-emerald-700">
+                        Now: {selectedAlternative.estimatedMinutes} min
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onSelectAlternative(null)}
+                      className="w-full h-8 text-xs font-bold border-cyan-300 text-cyan-800 hover:bg-cyan-100"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                      Reset to Original Path
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        Want to avoid +{trafficData.estimatedDelayMin} min traffic delay?
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        const bestAlt = alternatives[0]
+                        onSelectAlternative(bestAlt)
+                        toast.success(
+                          `Optimized route applied! Est. time reduced to ${bestAlt.estimatedMinutes} min (saves ~${bestAlt.timeSavedMinutes} min).`
+                        )
+                      }}
+                      className="w-full h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm"
+                    >
+                      <Zap className="h-3.5 w-3.5 mr-1.5" />
+                      Optimize Route &amp; Reduce Delay
+                      {alternatives[0]?.timeSavedMinutes > 0
+                        ? ` (-${alternatives[0].timeSavedMinutes} min)`
+                        : ''}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Driver Quick Traffic Report */}
             {canReport && (

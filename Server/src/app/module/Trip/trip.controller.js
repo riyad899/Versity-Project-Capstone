@@ -91,10 +91,29 @@ const getTripHistory = catchAsync(async (req, res) => {
   });
 });
 
+const setOptimizedRoute = catchAsync(async (req, res) => {
+  const driverId = req.user.id || req.user._id;
+  const { id: tripId } = req.params;
+  const { optimizedRoute } = req.body || {};
+  const userRole = req.user.role || 'driver';
+
+  const result = await TripService.setOptimizedRoute(driverId, tripId, optimizedRoute, userRole);
+
+  sendResponse(res, {
+    statusCode: 200,
+    success: true,
+    message: optimizedRoute
+      ? 'Optimized route synced for live trip!'
+      : 'Reset to original route path!',
+    data: result,
+  });
+});
+
 export const TripController = {
   startTrip,
   stopTrip,
   updateTripLocation,
+  setOptimizedRoute,
   getActiveTrip,
   getAllLiveTrips,
   getLiveBusMapFeed,

@@ -14,12 +14,8 @@ router.post(
   BusController.createBus
 );
 
-// Get all buses (Accessible by passenger, driver, manager, admin)
-router.get(
-  '/',
-  checkAuth('user', 'driver', 'transportation-manager', 'admin'),
-  BusController.getAllBuses
-);
+// Get all buses (Publicly readable for homepage /buses directory & authenticated portals)
+router.get('/', BusController.getAllBuses);
 
 // Get single bus by ID
 router.get(

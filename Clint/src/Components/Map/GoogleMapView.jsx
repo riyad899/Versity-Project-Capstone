@@ -429,18 +429,41 @@ export default function GoogleMapView({
     }
 
     if (selectedAlternative?.geometry?.length > 1) {
+      const altHalo = window.L.polyline(selectedAlternative.geometry, {
+        color: '#FFFFFF',
+        weight: 9,
+        opacity: 0.9,
+      })
       const altLine = window.L.polyline(selectedAlternative.geometry, {
         color: '#06B6D4', // Cyan
         weight: 5,
-        opacity: 0.95,
+        opacity: 1,
         dashArray: '10, 6',
+      }).bindPopup(
+        `<strong>Optimized Alternative: ${selectedAlternative.name}</strong><br/>` +
+          `<span style="font-size:11px;color:#0891b2;">${selectedAlternative.reason || ''}</span>`
+      )
+
+      const midIdx = Math.floor(selectedAlternative.geometry.length / 2)
+      const midPt = selectedAlternative.geometry[midIdx]
+      const savedText =
+        selectedAlternative.timeSavedMinutes > 0
+          ? `⚡ Optimized Bypass (-${selectedAlternative.timeSavedMinutes}m)`
+          : '⚡ Optimized Route'
+
+      const altBadgeIcon = window.L.divIcon({
+        className: 'custom-alt-badge',
+        html: `<div style="background:#0891b2;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.25);transform:translate(-50%,-50%);display:inline-block;">${savedText}</div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
       })
-        .addTo(map)
-        .bindPopup(
-          `<strong>Suggested Alternative: ${selectedAlternative.name}</strong><br/>` +
-            `<span style="font-size:11px;color:#0891b2;">${selectedAlternative.reason || ''}</span>`
-        )
-      leafletAltLayerRef.current = altLine
+      const altBadgeMarker = window.L.marker(midPt, { icon: altBadgeIcon, interactive: true }).bindPopup(
+        `<strong>${selectedAlternative.name}</strong><br/><span style="font-size:11px;color:#0891b2;">${selectedAlternative.reason || ''}</span>`
+      )
+
+      const altGroup = window.L.layerGroup([altHalo, altLine, altBadgeMarker]).addTo(map)
+      altLine.bringToFront()
+      leafletAltLayerRef.current = altGroup
     }
   }, [
     mapEngine,

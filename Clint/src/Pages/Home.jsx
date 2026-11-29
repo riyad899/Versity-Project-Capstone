@@ -24,8 +24,15 @@ import { Button } from '@/Components/ui/button'
 import { Badge } from '@/Components/ui/badge'
 import LiveFleetTracker from '@/Components/Map/LiveFleetTracker'
 import heroImage from '@/assets/Sunny Campus Bus Stop Panorama.png'
+import serviceFleetImg from '@/assets/card-bus-fleet.jpg'
+import serviceRoutesImg from '@/assets/card-routes-schedules.jpg'
+import serviceDriversImg from '@/assets/card-driver-assignments.jpg'
 
-const SERVICE_IMAGES = { fleet: null, routes: null, drivers: null }
+const SERVICE_IMAGES = {
+  fleet: serviceFleetImg,
+  routes: serviceRoutesImg,
+  drivers: serviceDriversImg,
+}
 
 const DEFAULT_LOCATIONS = [
   'Main Campus Gate',
