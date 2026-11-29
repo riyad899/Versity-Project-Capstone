@@ -339,6 +339,7 @@ const getLiveBusMapFeed = async () => {
       },
       route: trip.route || null,
       driverName: trip.driver?.name || 'Assigned Driver',
+      optimizedRoute: trip.optimizedRoute || null,
     });
   }
 
@@ -403,6 +404,7 @@ const getLiveBusMapFeed = async () => {
       },
       route: bus.assignedRoute || null,
       driverName: bus.assignedDriver?.name || null,
+      optimizedRoute: null,
     });
   }
 
@@ -441,26 +443,37 @@ const getTripHistory = async (query = {}, driverId = null) => {
   return trips;
 };
 
-const updateTripDelay = async (tripId, payload = {}) => {
-  const { delayMinutes = 0, delayReason = '' } = payload;
-  const numericDelay = Math.max(0, Number(delayMinutes) || 0);
-
-  const trip = await Trip.findById(tripId);
-  if (!trip) {
-    throw new AppError(404, 'Active trip not found!');
+const setOptimizedRoute = async (driverId, tripId, optimizedRoute = null, userRole = 'driver') => {
+  const query = { _id: tripId, status: 'in_progress' };
+  if (userRole !== 'admin' && userRole !== 'transportation-manager') {
+    query.driver = driverId;
   }
 
-  trip.delayMinutes = numericDelay;
-  trip.delayReason = delayReason.trim();
+  const trip = await Trip.findOne(query);
+  if (!trip) {
+    throw new AppError(404, 'Active trip not found or already completed!');
+  }
+
+  trip.optimizedRoute = optimizedRoute;
   await trip.save();
 
-  // Sync with bus
-  if (trip.bus) {
-    await Bus.findByIdAndUpdate(trip.bus, {
-      delayMinutes: numericDelay,
-      delayReason: delayReason.trim(),
-    });
+  return {
+    tripId: trip._id,
+    optimizedRoute: trip.optimizedRoute,
+  };
+};
+
+const updateTripDelay = async (tripId, payload = {}) => {
+  const trip = await Trip.findOne({ _id: tripId, status: 'in_progress' });
+  if (!trip) {
+    throw new AppError(404, 'Active trip not found or already completed!');
   }
+
+  const { delayMinutes = 0, delayReason = '' } = payload;
+  if (delayReason) {
+    trip.remarks = `Delay (${delayMinutes}m): ${delayReason}`;
+  }
+  await trip.save();
 
   return trip;
 };
@@ -469,6 +482,7 @@ export const TripService = {
   startTrip,
   stopTrip,
   updateTripLocation,
+  setOptimizedRoute,
   updateTripDelay,
   getActiveTripForDriver,
   getAllLiveTrips,

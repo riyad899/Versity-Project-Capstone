@@ -64,9 +64,13 @@ export default function DriverLiveTripTab({ myBus, driverUser, onTripStateChange
           setCurrentCoords(tripData.currentLocation)
         }
         setLocationHistory(Array.isArray(tripData.locationHistory) ? tripData.locationHistory.slice(-80) : [])
+        if (tripData.optimizedRoute) {
+          setSelectedAlternative(tripData.optimizedRoute)
+        }
       } else {
         setActiveTrip(null)
         setLocationHistory([])
+        setSelectedAlternative(null)
       }
 
       if (routeRes.status === 'fulfilled' && routeRes.value.data?.data) {
@@ -330,6 +334,22 @@ export default function DriverLiveTripTab({ myBus, driverUser, onTripStateChange
     toast.success(`Bus position updated: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`)
   }
 
+  const handleSelectAlternative = useCallback(
+    async (alt) => {
+      setSelectedAlternative(alt)
+      if (activeTrip?._id) {
+        try {
+          await apiClient.patch(`/api/v1/trips/${activeTrip._id}/optimize-route`, {
+            optimizedRoute: alt || null,
+          })
+        } catch (err) {
+          console.error('Failed to sync optimized route:', err)
+        }
+      }
+    },
+    [activeTrip?._id]
+  )
+
   if (loading) {
     return (
       <Card className="p-16 text-center text-slate-500 border-slate-200">
@@ -498,7 +518,7 @@ export default function DriverLiveTripTab({ myBus, driverUser, onTripStateChange
               routeId={currentRoute._id}
               canReport={true}
               selectedAlternative={selectedAlternative}
-              onSelectAlternative={setSelectedAlternative}
+              onSelectAlternative={handleSelectAlternative}
               onTrafficDataLoaded={setTrafficData}
             />
           )}

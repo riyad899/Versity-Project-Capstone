@@ -25,10 +25,28 @@ const stopTripValidationSchema = z.object({
   }),
 });
 
+const setOptimizedRouteValidationSchema = z.object({
+  body: z.object({
+    optimizedRoute: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        distanceKm: z.number().optional(),
+        estimatedMinutes: z.number().optional(),
+        timeSavedMinutes: z.number().optional(),
+        trafficLevel: z.string().optional(),
+        reason: z.string().optional(),
+        geometry: z.array(z.array(z.number())).optional(),
+      })
+      .nullable(),
+  }),
+});
+
 export const TripValidation = {
   startTripValidationSchema,
   updateLocationValidationSchema,
   stopTripValidationSchema,
+  setOptimizedRouteValidationSchema,
 };
 
 export default TripValidation;

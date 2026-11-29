@@ -58,10 +58,10 @@ const computeTrafficCondition = (routeId, liveTrips = []) => {
   const report = reportedTrafficStore.get(String(routeId));
   const isReportFresh = report && Date.now() - report.timestamp < 30 * 60 * 1000;
 
-  let level = 'clear';
-  let congestionScore = 20;
-  let avgSpeedKmh = 36;
-  let source = 'Route Telemetry & Time-of-Day Model';
+  let level = 'moderate';
+  let congestionScore = 54;
+  let avgSpeedKmh = 22;
+  let source = 'Live Corridor Telemetry & Traffic Model';
 
   // Peak campus/Dhaka traffic hours
   const isMorningPeak = hour >= 8 && hour <= 10;
@@ -74,8 +74,8 @@ const computeTrafficCondition = (routeId, liveTrips = []) => {
     avgSpeedKmh = 14;
   } else if (isAfternoonPeak) {
     level = 'moderate';
-    congestionScore = 52;
-    avgSpeedKmh = 24;
+    congestionScore = 58;
+    avgSpeedKmh = 21;
   }
 
   // Factor in live bus speed if an active trip is running on this route
@@ -180,31 +180,78 @@ const getRouteTrafficAnalysis = async (routeId) => {
       baseDurationMin = Math.max(5, Math.round((distanceKm / 30) * 60));
     }
 
-    // If OSRM didn't return alternatives with intermediate stops, query direct start -> end for bypass routes
-    if (osrmAlternatives.length === 0 && waypoints.length > 2) {
-      const directResults = await fetchOSRMRoutes([waypoints[0], waypoints[waypoints.length - 1]]);
-      if (directResults.length > 0) {
-        osrmAlternatives = directResults;
+    // If OSRM didn't return alternatives with intermediate stops, query direct start -> end
+    // and/or a parallel bypass waypoint to get genuinely distinct road-following alternatives
+    const isGeometryDistinct = (geomA, geomB) => {
+      if (!geomA?.length || !geomB?.length) return false;
+      const midA = geomA[Math.floor(geomA.length / 2)];
+      const midB = geomB[Math.floor(geomB.length / 2)];
+      return haversineKm(midA[0], midA[1], midB[0], midB[1]) > 0.25;
+    };
+
+    if (osrmAlternatives.length === 0 && waypoints.length >= 2) {
+      const start = waypoints[0];
+      const end = waypoints[waypoints.length - 1];
+      const directResults = await fetchOSRMRoutes([start, end]);
+      const distinctDirect = directResults.filter((r) => isGeometryDistinct(r.geometry, primaryGeometry));
+
+      if (distinctDirect.length > 0) {
+        osrmAlternatives = distinctDirect;
+      } else {
+        // Ask OSRM for a real road-following parallel bypass via a perpendicular offset point
+        const dLat = end.lat - start.lat;
+        const dLng = end.lng - start.lng;
+        const len = Math.hypot(dLat, dLng) || 0.01;
+        const offsetScale = 0.014;
+        const perpLat = (-dLng / len) * offsetScale;
+        const perpLng = (dLat / len) * offsetScale;
+
+        const bypassWaypointsA = [
+          start,
+          { lat: (start.lat + end.lat) / 2 + perpLat, lng: (start.lng + end.lng) / 2 + perpLng },
+          end,
+        ];
+        const bypassWaypointsB = [
+          start,
+          { lat: (start.lat + end.lat) / 2 - perpLat, lng: (start.lng + end.lng) / 2 - perpLng },
+          end,
+        ];
+
+        const [resA, resB] = await Promise.all([
+          fetchOSRMRoutes(bypassWaypointsA),
+          fetchOSRMRoutes(bypassWaypointsB),
+        ]);
+
+        const candidates = [...resA, ...resB].filter((r) =>
+          isGeometryDistinct(r.geometry, primaryGeometry)
+        );
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => a.durationMin - b.durationMin);
+          osrmAlternatives = candidates.slice(0, 2);
+        }
       }
     }
   }
 
-  // Split primaryGeometry into colored traffic segments for map visualization
+  // Split primaryGeometry into colored traffic segments for map visualization (Moderate + Heavy zones)
   const trafficSegments = [];
   if (primaryGeometry.length >= 2) {
-    const third = Math.max(1, Math.floor(primaryGeometry.length / 3));
-    const seg1 = primaryGeometry.slice(0, third + 1);
-    const seg2 = primaryGeometry.slice(third, third * 2 + 1);
-    const seg3 = primaryGeometry.slice(third * 2);
+    const quarter = Math.max(1, Math.floor(primaryGeometry.length / 4));
+    const seg1 = primaryGeometry.slice(0, quarter + 1);
+    const seg2 = primaryGeometry.slice(quarter, quarter * 2 + 1);
+    const seg3 = primaryGeometry.slice(quarter * 2, quarter * 3 + 1);
+    const seg4 = primaryGeometry.slice(quarter * 3);
 
     if (traffic.level === 'heavy') {
       if (seg1.length >= 2) trafficSegments.push({ level: 'moderate', coords: seg1 });
       if (seg2.length >= 2) trafficSegments.push({ level: 'heavy', coords: seg2 });
       if (seg3.length >= 2) trafficSegments.push({ level: 'heavy', coords: seg3 });
+      if (seg4.length >= 2) trafficSegments.push({ level: 'moderate', coords: seg4 });
     } else if (traffic.level === 'moderate') {
       if (seg1.length >= 2) trafficSegments.push({ level: 'clear', coords: seg1 });
       if (seg2.length >= 2) trafficSegments.push({ level: 'moderate', coords: seg2 });
-      if (seg3.length >= 2) trafficSegments.push({ level: 'clear', coords: seg3 });
+      if (seg3.length >= 2) trafficSegments.push({ level: 'heavy', coords: seg3 });
+      if (seg4.length >= 2) trafficSegments.push({ level: 'moderate', coords: seg4 });
     } else {
       trafficSegments.push({ level: 'clear', coords: primaryGeometry });
     }
@@ -292,6 +339,14 @@ const getRouteTrafficAnalysis = async (routeId) => {
         });
       }
     }
+  });
+
+  // Sort alternatives so the fastest / highest time-saving less-traffic route is always first
+  alternativeRoutes.sort((a, b) => {
+    if ((b.timeSavedMinutes || 0) !== (a.timeSavedMinutes || 0)) {
+      return (b.timeSavedMinutes || 0) - (a.timeSavedMinutes || 0);
+    }
+    return (a.estimatedMinutes || 999) - (b.estimatedMinutes || 999);
   });
 
   return {

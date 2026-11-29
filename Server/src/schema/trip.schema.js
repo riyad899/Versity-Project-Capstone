@@ -62,6 +62,10 @@ export const tripSchema = new Schema(
       type: String,
       default: '',
     },
+    optimizedRoute: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
   },
   {
     timestamps: true,

@@ -91,6 +91,24 @@ const getTripHistory = catchAsync(async (req, res) => {
   });
 });
 
+const setOptimizedRoute = catchAsync(async (req, res) => {
+  const driverId = req.user.id || req.user._id;
+  const { id: tripId } = req.params;
+  const { optimizedRoute } = req.body || {};
+  const userRole = req.user.role || 'driver';
+
+  const result = await TripService.setOptimizedRoute(driverId, tripId, optimizedRoute, userRole);
+
+  sendResponse(res, {
+    statusCode: 200,
+    success: true,
+    message: optimizedRoute
+      ? 'Optimized route synced for live trip!'
+      : 'Reset to original route path!',
+    data: result,
+  });
+});
+
 const updateTripDelay = catchAsync(async (req, res) => {
   const { id: tripId } = req.params;
   const result = await TripService.updateTripDelay(tripId, req.body);
@@ -98,9 +116,7 @@ const updateTripDelay = catchAsync(async (req, res) => {
   sendResponse(res, {
     statusCode: 200,
     success: true,
-    message: result.delayMinutes > 0
-      ? `Trip marked delayed by ${result.delayMinutes} minutes.`
-      : 'Trip delay cleared! Trip is marked on time.',
+    message: 'Trip delay updated successfully!',
     data: result,
   });
 });
@@ -109,6 +125,7 @@ export const TripController = {
   startTrip,
   stopTrip,
   updateTripLocation,
+  setOptimizedRoute,
   updateTripDelay,
   getActiveTrip,
   getAllLiveTrips,

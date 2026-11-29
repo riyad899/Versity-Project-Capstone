@@ -61,5 +61,13 @@ router.patch(
   TripController.stopTrip
 );
 
+// Sync driver-selected optimized route for an active trip
+router.patch(
+  '/:id/optimize-route',
+  checkAuth('driver', 'transportation-manager', 'admin'),
+  validateReq(TripValidation.setOptimizedRouteValidationSchema),
+  TripController.setOptimizedRoute
+);
+
 export const TripRoutes = router;
 export default TripRoutes;

@@ -518,16 +518,44 @@ export default function ActiveBusesMap({
           }
         }
 
-        if (selectedAlternative?.geometry?.length > 1 && selectedBusId !== 'all') {
-          const altLine = window.L.polyline(selectedAlternative.geometry, {
+        const activeAltRoute =
+          (selectedBusId !== 'all' ? selectedAlternative : null) || item.optimizedRoute
+
+        if (activeAltRoute?.geometry?.length > 1) {
+          const altHalo = window.L.polyline(activeAltRoute.geometry, {
+            color: '#FFFFFF',
+            weight: 9,
+            opacity: 0.9,
+          }).addTo(map)
+          const altLine = window.L.polyline(activeAltRoute.geometry, {
             color: '#06B6D4',
             weight: 5,
-            opacity: 0.95,
+            opacity: 1,
             dashArray: '10, 6',
           })
-            .bindPopup(`<strong>Alternative: ${selectedAlternative.name}</strong>`)
+            .bindPopup(
+              `<strong>Driver Active Path: ${activeAltRoute.name}</strong><br/>` +
+                `<span style="font-size:11px;color:#0891b2;">Est. ${activeAltRoute.estimatedMinutes || '—'} min • ${activeAltRoute.reason || ''}</span>`
+            )
             .addTo(map)
-          routeLayersRef.current.push(altLine)
+          altLine.bringToFront()
+
+          const midPt = activeAltRoute.geometry[Math.floor(activeAltRoute.geometry.length / 2)]
+          const etaLabel = activeAltRoute.estimatedMinutes
+            ? `⚡ ${activeAltRoute.estimatedMinutes}m`
+            : '⚡ Optimal'
+          const savedText =
+            activeAltRoute.timeSavedMinutes > 0
+              ? `${etaLabel} (-${activeAltRoute.timeSavedMinutes}m saved)`
+              : `${etaLabel} Path`
+          const altBadgeIcon = window.L.divIcon({
+            className: 'custom-alt-badge',
+            html: `<div style="background:#0891b2;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.25);transform:translate(-50%,-50%);display:inline-block;">${savedText}</div>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          })
+          const altBadgeMarker = window.L.marker(midPt, { icon: altBadgeIcon }).addTo(map)
+          routeLayersRef.current.push(altHalo, altLine, altBadgeMarker)
         }
 
         // Only draw detailed stop badges when focusing a bus or when few routes exist
